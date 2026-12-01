@@ -1,3 +1,19 @@
+# b1r10 current validation status (2026-12-01)
+
+| Stage | Status | Evidence |
+|---|---|---|
+| b1r9 Windows dependency installation | USER-RUN LOG INSPECTED / WINDOWS-COMPILED (native dependencies only) | `logs_126119120551.zip`, Step 10, npm install and native compilation succeeded; not an application build |
+| b1r9 Webpack production build | FAILED/BLOCKED | V8 heap near 4096 MiB; exit 134 |
+| Exact 3.7.1 and 3.6.11 build script | SOURCE-INSPECTED | Both use a 4096 MiB inline heap option |
+| b1r10 heap adapter, provenance and lockfile preservation | STATIC-VALIDATED | Offline fixtures for npm and Yarn, 8/16 GiB memory budgets, rejection of drift, repeat guard, build ordering |
+| b1r10 Windows memory query and production compilation | NOT YET VERIFIED | Requires hosted Windows run; no Windows PowerShell available here |
+| b1r10 launcher, portable application, OAuth, data and recovery | NOT YET VERIFIED | Existing code preserved; 3.7.1 needs Windows runtime testing |
+| Official installer v1.1.0 and release publisher v1.1.1 | SOURCE-INSPECTED (b1r9); NOT YET VERIFIED in user build | Steps were not reached in submitted run |
+
+40 offline tests passed. Both workflow YAML files parsed, ZIP integrity and extracted test suite checked. No generated EXE or PAF, no publication. No guarantee the larger heap will be sufficient on all runners. See `RELEASE-NOTES-b1r10.md`. The older status sections below are historical.
+
+---
+
 # b1r9 current validation status (2026-12-01)
 
 | Stage | Status | Evidence |

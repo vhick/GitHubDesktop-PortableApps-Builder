@@ -71,7 +71,7 @@ class SafeAdapters(unittest.TestCase):
 
     def test_latest_fresh_build_revision(self):
         workflow=(ROOT/'.github/workflows/build-portableapps.yml').read_text(encoding='utf-8')
-        self.assertIn('default: r9', workflow)
+        self.assertIn('default: r10', workflow)
         self.assertIn('scripts/build_source.ps1', workflow)
 
     def test_b1r3_launcher_compiler_avoids_nested_windows_cmd_quoting(self):
@@ -96,7 +96,7 @@ class SafeAdapters(unittest.TestCase):
         self.assertIn('ReadUInt16() -ne 0x8664',script)
         self.assertIn('user32.lib shell32.lib advapi32.lib',script)
         workflow=(ROOT/'.github/workflows/build-portableapps.yml').read_text(encoding='utf-8')
-        self.assertIn('default: r9',workflow)
+        self.assertIn('default: r10',workflow)
         self.assertIn('scripts/compile_launcher.ps1',workflow)
 
     def test_launcher_has_no_broad_delete(self):
@@ -201,7 +201,7 @@ class SafeAdapters(unittest.TestCase):
     def test_3611_dynamic_resolver_patcher_and_untouched_61_launcher(self):
         workflow=(ROOT/'.github/workflows/build-portableapps.yml').read_text(encoding='utf-8')
         self.assertNotIn('--adapter-max',workflow)
-        self.assertIn('default: r9',workflow)
+        self.assertIn('default: r10',workflow)
         resolver=(ROOT/'scripts/resolve_release.py').read_text(encoding='utf-8')
         self.assertNotIn('adapter_max',resolver)
         patch=(ROOT/'scripts/patch_source.py').read_text(encoding='utf-8')
@@ -329,7 +329,7 @@ class SafeAdapters(unittest.TestCase):
 
     def test_b1r6_docs_and_workflow_revision(self):
         workflow=(ROOT/'.github/workflows/build-portableapps.yml').read_text(encoding='utf-8')
-        self.assertIn('default: r9',workflow)
+        self.assertIn('default: r10',workflow)
         self.assertIn('build_source.ps1',workflow)
         release=(ROOT/'docs/RELEASE-NOTES-b1r6.md').read_text(encoding='utf-8')
         self.assertIn('__DEV_SECRETS__',release)
