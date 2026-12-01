@@ -1,10 +1,22 @@
-# GitHub Desktop PortableApps Builder Kit — b1r7 (dynamic stable-source adapter)
+# GitHub Desktop PortableApps Builder Kit — b1r9 (npm/Yarn + official installer v1.1.0)
+
+## Current release b1r9 — read this first (2026-12-01)
+
+- Both workflows use **Universal Portable Package Builder v1.1.0** (`9bf686ec29a46073ca3c27638e62862eb8cc9079`), with `engine: official`, using its bundled PortableApps.com Installer 3.9.24 source and compiler. No external installer EXE download, obsolete `official-tool-*` inputs, or custom-NSIS fallback. Universal Release Publisher v1.1.1 remains unchanged.
+- A meaningful root `help.html` (including the required HTML body) and `Other/Source/installer.ini` are generated before ZIP validation. The official generator does not accept `RemoveDataDirectory`; the shared engine excludes Data. `[CheckRunning] CloseEXE=GitHubDesktopPortable.exe` checks the launcher rather than using the custom-engine `running-exe` argument. Actual running-app guard and Data preservation require Windows acceptance tests.
+- b1r8's dynamic npm/Yarn support, source compatibility gates, launcher, OAuth and TraceGuard implementation are retained without changes. User-confirmed baseline: b1r7/3.6.11; new 3.7.1 Windows compilation and runtime are not yet verified.
+- Full build: extract kit into existing repo, replace supplied files, commit/push, run **Build GitHub Desktop PortableApps (source-built x64)** with `upstream_version=3.7.1` (or `latest`), `package_revision=r9`, `publish=true`. If official installer compilation or validation fails, the independently validated ZIP is published under `-ziponly` when publishing is enabled, and the job reports failure.
+- Packaging-only retry: use **Repackage validated GitHub Desktop ZIP (installer only)** with the exact existing tag and ZIP filename, `installer_revision=r9`, and `publish=true`. This verifies the original published checksum and adds missing help/config only to disposable extracted staging; it keeps the original ZIP bytes and source identity. Invalid existing help, unexpected configuration, or actual user Data causes a safe failure rather than an overwrite.
+- AppID remains `GitHubDesktopPortableVhick`. Only disposable installer staging takes that folder name; the ZIP and root launcher retain `GitHubDesktopPortable`. The official installer may choose an AppID-named destination. Test in a fresh location before updating an existing package. Close all app/launcher processes, verify clean recovery, back up all `Data` and any personal files in managed `App` or `Other` directories. Do not merge active profiles or delete recovery journals. Never delete the last working copy until the new version and profile have been tested. Official installer execution/upgrade, rollback and host credential isolation remain unverified.
+- New installer validation checks official engine-specific action outputs, exact filename and metadata, generated provenance and checksum sidecars, PE and embedded application/help files, and rejects unexpected Data payload. Static checks are not real Windows installer execution.
+
+See `docs/RELEASE-NOTES-b1r9.md` and `docs/VALIDATION.md` for exact integration and validation. Historical release notes retain the old versions and are not current setup instructions.
 
 **Selected mode:** PORTABLEAPPS only. **Target architecture:** Windows x64.
 
-This independent repository builds **GitHub Desktop from the exact stable upstream tag** (automatically resolved newest published stable, or explicitly selected stable X.Y.Z), adds an early in-process Electron profile redirection, compiles a genuine Win64 root launcher, stages a PortableApps-compatible package, independently validates a ZIP, invokes the pinned shared custom-NSIS installer action, then publishes using the pinned Universal Release Publisher.
+This independent repository builds **GitHub Desktop from the exact stable upstream tag** (automatically resolved newest published stable, or explicitly selected stable X.Y.Z), adds an early in-process Electron profile redirection, compiles a genuine Win64 root launcher, stages a PortableApps-compatible package, independently validates a ZIP, invokes the pinned shared official-source installer action, then publishes using the pinned Universal Release Publisher.
 
-This kit is **not** an official GitHub Desktop portable distribution. b1r6 was user-confirmed working, including real browser OAuth sign-in; that confirmation applies to the prior installed app, **not** to a newly compiled 3.6.11/r7 build. No Windows application executable or release was produced while authoring b1r7. Full portability across machines remains unproven. It is intentionally conservative about credentials, authentication protocol handling, and notifications; see `docs/PORTABILITY-AUDIT.md` and `docs/VALIDATION.md` before relying on it.
+This kit is **not** an official GitHub Desktop portable distribution. b1r6 was user-confirmed working with browser OAuth sign-in and b1r7 was subsequently user-confirmed working with 3.6.11. These confirmations do not apply to 3.7.1 or b1r9. No Windows application executable or release was produced while authoring b1r9. Full portability across machines remains unproven. It is intentionally conservative about credentials, authentication protocol handling, and notifications; see `docs/PORTABILITY-AUDIT.md` and `docs/VALIDATION.md` before relying on it.
 
 ## b1r7 — dynamic stable release + strict source-compatibility gates (2026-11-21)
 
@@ -12,7 +24,7 @@ This kit is **not** an official GitHub Desktop portable distribution. b1r6 was u
 
 **b1r7 behavior:** `latest` chooses the highest **published** stable `release-X.Y.Z` using numeric sorting. An explicit `3.6.11` remains accepted. The patcher no longer compares the version against a fixed maximum; instead it checks the checked-out source's application identity/license, stable version, early Electron bootstrap point, seven exact portability patch anchors, development OAuth identity and callback, and Electron single-instance routing. **All source preflight checks pass before any source file is changed.** A missing/duplicated/changed anchor causes a hard failure, not a best-effort edit. The actual Windows compiler, compiled-OAuth and package validators still run independently.
 
-GitHub Desktop 3.6.11's official release notes list Git 2.56.1 as its stable change. The source for 3.6.11 retains the audited exact patch anchors and OAuth formula. This makes it a suitable target for the dynamic adapter, **but this kit's 3.6.11 Windows compilation, launcher behavior, credentials, installer and GUI sign-in are not yet verified**. Future stable versions can only proceed when the same structural and OAuth contracts remain valid. Passing those checks does not guarantee runtime compatibility after broader upstream changes.
+GitHub Desktop 3.6.11's official release notes list Git 2.56.1 as its stable change. The source for 3.6.11 retains the audited exact patch anchors and OAuth formula. This makes it a suitable target for the dynamic adapter, and the user subsequently confirmed b1r7 worked with 3.6.11; this does not establish exhaustive runtime or cross-machine portability. Future stable versions can only proceed when the same structural and OAuth contracts remain valid. Passing those checks does not guarantee runtime compatibility after broader upstream changes.
 
 **Preserve the b1r6 fixes:** The b1r6 Windows C++ launcher, `x-github-desktop-dev-auth://` callback, explicit consent, per-user reversible registration, process-tree tracking, legacy recovery journals, and Data safety are unchanged. **Never delete existing `Data/` or `Data/TraceGuard/` during a version upgrade.**
 
@@ -32,7 +44,7 @@ GitHub Desktop 3.6.11's official release notes list Git 2.56.1 as its stable cha
 
 If sign-in still fails after b1r6, while the portable app is open, run `Other\Source\Diagnose-Browser-SignIn.cmd`. It only reads existing protocol registrations and writes `Data\TraceGuard\AuthDiagnostics.txt` containing yes/no checks and token-free status labels. Share that file, not your browser callback URL. If Windows blocks scripts by policy, do not disable protection merely to run this optional diagnostic.
 
-**Historical status of the b1r6 authoring phase:** Subsequent user testing confirmed browser sign-in worked with b1r6. The new b1r7/3.6.11 build has NOT been user tested. Do not send OAuth `code`, `state`, callback URLs or unredacted application logs when reporting failures.
+**Historical status of the b1r6 authoring phase:** Subsequent user testing confirmed browser sign-in worked with b1r6. The b1r7/3.6.11 build was subsequently user-confirmed working. Do not send OAuth `code`, `state`, callback URLs or unredacted application logs when reporting failures.
 
 ## Historical: b1r5 launcher correction (superseded OAuth registration)
 
@@ -75,9 +87,9 @@ b1r3 replaces the brittle batch file with Microsoft's documented Visual Studio `
 3. Extract this kit ZIP **into that repository's root**. Ensure `.github/workflows/build-portableapps.yml` exists; on Windows, hidden dot folders may not be visible unless hidden files are shown.
 4. In GitHub Desktop, verify all added files, enter a commit message, choose **Commit to main**, and **Push origin**. No `git init` and no local compiler are required.
 5. In the browser, open the new repository → **Actions** → **Build GitHub Desktop PortableApps (source-built x64)** → **Run workflow**.
-6. Leave `upstream_version=latest` and `package_revision=r7`. Keep `publish=true` to create a downloadable release after both ZIP and installer checks. The workflow is manual by default and may consume substantial Windows Actions minutes.
+6. Leave `upstream_version=latest` and `package_revision=r9`. Keep `publish=true` to create a downloadable release after both ZIP and installer checks. The workflow is manual by default and may consume substantial Windows Actions minutes.
 7. Inspect the Actions job logs. It downloads source/submodules and compiles the real Electron Windows app; successful compilation alone does **not** mean portability is verified.
-8. Once the workflow **succeeds**, open the repository's **Releases** page. Download the `GitHubDesktopPortable_..._x64_r7.zip` and its `.paf.exe` installer. The publisher creates `SHA256SUMS.txt` containing the actual SHA-256 for both assets.
+8. Once the workflow **succeeds**, open the repository's **Releases** page. Download the `GitHubDesktopPortable_..._x64_r9.zip` and its `.paf.exe` installer. The publisher creates `SHA256SUMS.txt` containing the actual SHA-256 for both assets.
 9. Extract the ZIP to a regular folder or USB drive, or run the independent PortableApps-style installer. In the PortableApps Platform, refresh the app menu. Start `GitHubDesktopPortable.exe` **in the package root**.
 10. Your retained profile and Git global config are under `GitHubDesktopPortable/Data/`. To upgrade, close GitHub Desktop, **back up Data**, replace `App/`, `Other/` and the root launcher while preserving `Data/` unchanged; or select the **same existing portable folder** in the installer. Never merge installed `%APPDATA%` profiles automatically.
 11. Rollback: fully exit the app, back up `Data`, restore old `App`, `Other`, and launcher together. A newer profile/database schema may not work with an older app; never discard the newer Data backup.
@@ -90,7 +102,7 @@ The b1r1 run failed at `source-build-and-package / 10_Build actual modified GitH
 
 ## What it does
 
-- Source: a GitHub release tag matching numeric stable `X.Y.Z` only, followed by a `git fetch` of the **exact ref** and recording its full commit SHA and `yarn.lock` SHA-256.
+- Source: a GitHub release tag matching numeric stable `X.Y.Z` only, followed by a `git fetch` of the **exact ref** and recording its full commit SHA and root/app/vendor dependency lockfile SHA-256 values.
 - Source adapter: `scripts/patch_source.py` supports `3.6.11` and future published stable source versions only if exact application, OAuth, launch, and patch contracts pass. It rejects missing/duplicated anchors before writing any file. New upstream layouts require manual review.
 - Profile: `patches/portable-bootstrap.ts`, imported before normal main-process imports, sets Electron `userData`, `sessionData`, logs and portable AUMID inside `Data/Profile` **before app startup**.
 - Git: the compiled launcher passes process-local `HOME`, `GIT_CONFIG_GLOBAL`, `XDG_CONFIG_HOME`, `XDG_CACHE_HOME` under `Data/GitHome` to GitHub Desktop and its descendants, without changing Windows system variables.
@@ -100,22 +112,22 @@ The b1r1 run failed at `source-build-and-package / 10_Build actual modified GitH
 - Launcher: MSVC C++17 Win64 PE launches the packaged `GitHubDesktop.exe` with argument forwarding, waits for the application, and attempts to wait for descendants. No remote control, process injection, broad cleanup, or automatic elevation.
 - Stage: original upstream icon is copied from verified source; 16/32 pixel PNGs are derived from it. Installer identity is independent of official GitHub Desktop and official PortableApps distribution.
 - ZIP: verified with Python `zipfile.testzip()`, PE header/architecture, required resources, PortableApps metadata, and safe entry names.
-- Installer: generated only by the pinned `vhick/Portable-Package-Builder@v1.0.0` **custom-nsis** composite action, pinned in workflow to verified immutable commit SHA.
+- Installer: generated only by the pinned `vhick/Portable-Package-Builder@v1.1.0` **official** engine of the composite action, pinned in workflow to verified immutable commit SHA.
 - Publisher: only `vhick/portable-release-publisher@v1.1.1`, pinned to immutable SHA, with dry-run before real publication; default pruning OFF.
 
 ## Major known constraints — READ BEFORE USE
 
-1. **GitHub browser sign-in is now enabled only with informed permission, but success is NOT YET VERIFIED.** First startup asks whether to enable a temporary per-user `x-github-desktop-dev-auth` callback. Select YES for browser authentication. On clean exit the previous handler is restored; if it changed externally, the launcher protects the newer setting and leaves its recovery journal. This development scheme normally differs from the production GitHub Desktop callback, but another development build could conflict; Windows browser/UserChoice settings may still block callbacks. Do not use this package as your sole Git client until end-to-end tests pass.
+1. **GitHub browser sign-in is enabled only with informed permission.** b1r6 sign-in worked in user testing; b1r9/3.7.1 is not yet verified. First startup asks whether to enable a temporary per-user `x-github-desktop-dev-auth` callback. Select YES for browser authentication. On clean exit the previous handler is restored; if it changed externally, the launcher protects the newer setting and leaves its recovery journal. This development scheme normally differs from the production GitHub Desktop callback, but another development build could conflict; Windows browser/UserChoice settings may still block callbacks. Do not use this package as your sole Git client until end-to-end tests pass.
 2. **Credential data may remain on the host.** `keytar` / Windows Credential Manager, Git Credential Manager, Windows DPAPI, SSH-agent, Git/SSH credentials, external tools, Git hooks and downloaded repository paths are not proven entirely contained under `Data`. Sign-in on a different computer may require reauthentication. No unsafe plaintext-token migration is included.
 3. **Notifications are not proven fully working.** Windows toast activation/click callbacks typically require OS registration. This package avoids borrowing the installed application's identity, but cannot claim full notification activation portability without an opt-in Windows integration and manual test.
 4. **Do not assume no Windows traces.** Windows shell caches, Recent Items, Jump Lists, file dialogs, Prefetch, notifications, OS credential storage, and external apps may create user-managed or OS-managed state. No broad deletion of those areas is attempted.
-5. **Source compilation is heavy.** Upstream uses Node/Electron, native modules and vendored Yarn. The kit does not download or ship a precompiled Windows GitHub Desktop binary.
+5. **Source compilation is heavy.** Upstream uses Node/Electron, native modules and npm or vendored Yarn. The kit does not download or ship a precompiled Windows GitHub Desktop binary.
 6. **Unverified future releases:** `latest` resolves the newest published stable upstream tag, but the source patcher checks strict source/OAuth contracts and blocks incompatible changes. Passing static checks still requires Windows compilation and manual authentication/portability testing for every new version.
 7. **Signing and branding:** This unofficial rebuilt executable is **unsigned by GitHub, Inc.** The launcher and installer are community binaries. Antivirus warnings are possible. The source icon is used with original attribution; do not claim GitHub endorsement.
 
 ## Packaging-only retry without recompilation
 
-If a source-built ZIP was already published but its installer failed, open **Actions → Repackage validated GitHub Desktop ZIP (installer only)**. Enter the exact existing builder-repository release tag (`...-ziponly` if the installer failed), the exact ZIP filename, and `installer_revision=r1`. The workflow downloads `SHA256SUMS.txt` and that ZIP from **this same builder repository**, checks the exact SHA-256, extracts the validated contents, invokes the shared custom-NSIS installer action, and publishes an independent `-installer-r1` release. It never recompiles GitHub Desktop or downloads an unverified external package.
+If a source-built ZIP was already published but its installer failed, open **Actions → Repackage validated GitHub Desktop ZIP (installer only)**. Enter the exact existing builder-repository release tag (`...-ziponly` if the installer failed), the exact ZIP filename, and `installer_revision=r9`. The workflow downloads `SHA256SUMS.txt` and that ZIP from **this same builder repository**, checks the exact SHA-256, extracts the validated contents, prepares root help and the supported installer configuration, invokes the shared official-source installer action, and publishes an independent `-installer-r9-official` release. It never recompiles GitHub Desktop or downloads an unverified external package.
 
 ## Workflows, filenames and dependencies
 
@@ -123,7 +135,7 @@ If a source-built ZIP was already published but its installer failed, open **Act
 - `scripts/resolve_release.py`: GitHub REST API stable resolver, correct numeric version sorting and explicit 404 handling.
 - `scripts/get_source.ps1`: pinned upstream Git source checkout and lockfile provenance record.
 - `scripts/patch_source.py`, `patches/portable-bootstrap.ts`: fail-closed source modification and audit manifest.
-- `scripts/build_source.ps1`: upstream vendored Yarn `install --frozen-lockfile --production=false` with `NODE_ENV=development` (including upstream nested app install), verify `@types/glob`, then `NODE_ENV=production` for `build:prod` with community signing disabled.
+- `scripts/build_source.ps1`: detect npm or Yarn from verified lockfiles, use npm ci with dev dependencies or vendored Yarn `install --frozen-lockfile --production=false` with `NODE_ENV=development` (including upstream nested app install), verify `@types/glob`, then `NODE_ENV=production` for `build:prod` with community signing disabled.
 - `scripts/compile_launcher.ps1`, `launcher/GitHubDesktopPortable.cpp`: actual C++17 compiler blueprint for root PE.
 - `scripts/stage.py`: source-built application, icon, data layout, PortableApps metadata, ZIP verification and SHA256 build manifest.
 - `scripts/validate_installer.ps1`: independently check installer PE/archive/hash after the shared builder.
@@ -132,7 +144,7 @@ If a source-built ZIP was already published but its installer failed, open **Act
 ## If the workflow fails
 
 - **Source compatibility rejected:** inspect the first `scripts/patch_source.py` error (identity, OAuth contract, early init, or exact patch anchor). Never bypass it or force a blind replacement. An exact stable version such as 3.6.11 is now supported when source shape matches.
-- **Yarn install / native dependency fails:** inspect the failing module and Node toolchain in Actions logs. Preserve full error text, do not skip errors or disable integrity verification.
+- **npm/Yarn install / native dependency fails:** inspect the failing module and Node toolchain in Actions logs. Preserve full error text, do not skip errors or disable integrity verification.
 - **Compilation fails:** check script build/webpack errors and `work/source/.node-version`. Never substitute a mock binary.
 - **Installer failure:** ZIP verification may still have succeeded. With `publish=true`, the ZIP is published in a separately labeled `-ziponly` release and the job still fails; `.paf.exe` must not be advertised as successful.
 - **GUI/profile issues:** run the acceptance checklist in `docs/WINDOWS-ACCEPTANCE.md` before using this on valuable repositories.
@@ -142,7 +154,7 @@ If a source-built ZIP was already published but its installer failed, open **Act
 - Upstream: https://github.com/desktop/desktop and https://github.com/desktop/desktop/releases
 - Source paths and Windows data: https://github.com/desktop/desktop/blob/development/docs/installation.md
 - PortableApps format: https://portableapps.com/development/portableapps.com_format
-- Shared package builder v1.0.0: https://github.com/vhick/Portable-Package-Builder/releases/tag/v1.0.0
+- Shared package builder v1.1.0: https://github.com/vhick/Portable-Package-Builder/releases/tag/v1.1.0
 - Shared release publisher v1.1.1: https://github.com/vhick/portable-release-publisher/releases/tag/v1.1.1
 
 ### License

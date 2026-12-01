@@ -1,3 +1,21 @@
+# b1r9 current validation status (2026-12-01)
+
+| Stage | Status | Evidence |
+|---|---|---|
+| Working previous baseline | USER-CONFIRMED | b1r7 with upstream 3.6.11; prior b1r6 browser authentication |
+| Package builder v1.1.0 exact release and commit | SOURCE-INSPECTED | Tagged action, build.ps1, build-official.ps1, generator and common.ps1 |
+| Root HTML / installer config contracts | SOURCE-INSPECTED / STATIC-VALIDATED | Offline fixtures exercise valid body, missing config, invalid existing help/config, nonempty Data and AppID staging |
+| npm/Yarn adaptation | STATIC-VALIDATED (retained b1r8) | Offline detector and source fixtures; no hosted 3.7.1 run performed here |
+| Windows source and launcher compilation | NOT YET VERIFIED for b1r9 | Requires hosted Windows job |
+| Official 3.9.24 source compilation and archive validation | NOT YET VERIFIED | New pinned shared action and independent validator not executed on Windows |
+| Installer destination, running-app guard, upgrade/rollback and Data | NOT YET VERIFIED | Requires manual Windows tests in disposable locations |
+| Browser OAuth, multiple accounts, credentials, shutdown | NOT YET VERIFIED for 3.7.1 | Previous user confirmations do not establish compatibility of new upstream |
+| Release publication | NOT YET VERIFIED | No publication performed in authoring environment |
+
+Local checks: 34 offline Python tests passed. No Windows runner or PowerShell runtime is available here. No generated Windows EXEs or PAF files are included in the builder kit. The official template is used through the shared action; no official distribution approval or signing is claimed. See b1r9 release notes. All subsequent historical status entries refer to older revisions.
+
+---
+
 ## b1r7 dynamic stable-release adapter status
 
 - **FILE-INSPECTED:** Submitted run `logs_121437119019.zip` resolved `release-3.6.11` (upstream commit prefix `0102f49a`), then failed at source patch Step 9 before compiling. It reports `No audited patch adapter for 3.6.11; supported upstream version: 3.6.10`.

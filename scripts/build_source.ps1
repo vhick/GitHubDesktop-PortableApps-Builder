@@ -2,6 +2,17 @@ $ErrorActionPreference = 'Stop'
 $source = (Resolve-Path -LiteralPath 'work/source').Path
 $nodeVersion = (Get-Content -LiteralPath (Join-Path $source '.node-version') -Raw).Trim()
 Write-Host "Source Node version: $nodeVersion"
+$identityPath = (Resolve-Path 'work/source-identity.json').Path
+$identity = Get-Content -LiteralPath $identityPath -Raw | ConvertFrom-Json
+function Assert-Lockfiles {
+  foreach ($entry in $identity.lockfiles.PSObject.Properties) {
+    $path = Join-Path $source $entry.Name
+    if (!(Test-Path -LiteralPath $path -PathType Leaf) -or (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ine $entry.Value) {
+      throw "Upstream dependency lockfile changed: $($entry.Name)"
+    }
+  }
+}
+Assert-Lockfiles
 Push-Location $source
 try {
   $env:PYTHONUTF8 = '1'
@@ -23,21 +34,42 @@ try {
   # Yarn Classic silently omits them if NODE_ENV=production during install.
   # The upstream postinstall also runs a nested Yarn install for app/.
   $env:NODE_ENV = 'development'
-  # Use upstream-vendored Yarn Classic entrypoint to avoid moving package-manager baselines.
-  $vendoredYarn = Get-ChildItem -LiteralPath 'vendor' -Filter 'yarn-*.js' -File | Sort-Object Name | Select-Object -Last 1
-  if (!$vendoredYarn) { throw 'Upstream vendored Yarn is missing' }
-  Write-Host 'Installing full frozen-lockfile build dependencies (including devDependencies)...'
-  & node $vendoredYarn.FullName install --frozen-lockfile --non-interactive --production=false
-  if ($LASTEXITCODE -ne 0) { throw "Upstream Yarn install failed: $LASTEXITCODE" }
+  $manager = $identity.package_manager
+  $env:TARGET_ARCH = 'x64'
+  $env:npm_config_arch = 'x64'
+  if ($manager -eq 'npm') {
+    $npm = (Get-Command npm.cmd -ErrorAction Stop).Source
+    $npmVersion = (& $npm --version | Select-Object -Last 1).Trim()
+    if ($LASTEXITCODE -ne 0 -or $npmVersion -notmatch '^\d+\.\d+\.\d+$') { throw 'Unable to verify npm version' }
+    $minimum = [version]($identity.npm_engine -replace '^>=\s*','')
+    if ([version]$npmVersion -lt $minimum) { throw "Bundled npm $npmVersion does not satisfy upstream minimum $minimum" }
+    $identity | Add-Member -NotePropertyName package_manager_version -NotePropertyValue $npmVersion -Force
+    Write-Host "Installing npm $npmVersion locked dependencies, including devDependencies"
+    # Keep lifecycle scripts enabled: upstream postinstall invokes app npm ci,
+    # Electron download, native dependencies, and build-script compilation.
+    & $npm ci --include=dev --foreground-scripts
+    if ($LASTEXITCODE -ne 0) { throw "Upstream npm ci failed: $LASTEXITCODE" }
+  } elseif ($manager -eq 'yarn') {
+    $vendoredYarn = Get-ChildItem -LiteralPath 'vendor' -Filter 'yarn-*.js' -File | Sort-Object Name | Select-Object -Last 1
+    if (!$vendoredYarn) { throw 'Upstream vendored Yarn is missing' }
+    $yarnVersion = (& node $vendoredYarn.FullName --version | Select-Object -Last 1).Trim()
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot verify vendored Yarn version' }
+    $identity | Add-Member -NotePropertyName package_manager_version -NotePropertyValue $yarnVersion -Force
+    & node $vendoredYarn.FullName install --frozen-lockfile --non-interactive --production=false
+    if ($LASTEXITCODE -ne 0) { throw "Upstream Yarn install failed: $LASTEXITCODE" }
+  } else { throw "Unsupported package manager: $manager" }
   $globTypes = Join-Path $source 'node_modules/@types/glob/index.d.ts'
   if (!(Test-Path -LiteralPath $globTypes -PathType Leaf)) {
-    throw 'Missing root @types/glob despite full Yarn install; refusing to run a broken TypeScript build'
+    throw 'Missing root @types/glob despite full dependency install; refusing to run a broken TypeScript build'
   }
-  # NODE_ENV=production belongs ONLY to webpack/build, not dependency installation.
+  Assert-Lockfiles
   $env:NODE_ENV = 'production'
   Write-Host 'Compiling source with production build settings...'
-  & node $vendoredYarn.FullName build:prod
+  if ($manager -eq 'npm') { & $npm run build:prod }
+  else { & node $vendoredYarn.FullName build:prod }
   if ($LASTEXITCODE -ne 0) { throw "Upstream source build failed: $LASTEXITCODE" }
+  Assert-Lockfiles
+  $identity | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $identityPath -Encoding utf8
   $out = Join-Path $source 'dist/GitHubDesktop-win32-x64'
   if (!(Test-Path -LiteralPath (Join-Path $out 'GitHubDesktop.exe'))) { throw "Missing expected upstream build output: $out" }
   Write-Host "Source build created $out"

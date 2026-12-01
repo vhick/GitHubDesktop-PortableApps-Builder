@@ -13,11 +13,9 @@ if ($LASTEXITCODE -ne 0) { throw 'Git fetch exact stable upstream tag failed' }
 if ($LASTEXITCODE -ne 0) { throw 'Git tag checkout failed' }
 $commit = (& git -C $Source rev-parse 'HEAD').Trim()
 if ($LASTEXITCODE -ne 0 -or $commit -notmatch '^[a-f0-9]{40}$') { throw 'Invalid git commit identity' }
-$node = (Get-Content -LiteralPath (Join-Path $Source '.node-version') -Raw).Trim()
-$lockfile = Join-Path $Source 'yarn.lock'
-if (!(Test-Path -LiteralPath $lockfile)) { throw 'Missing expected yarn.lock' }
-$lockSha = (Get-FileHash -LiteralPath $lockfile -Algorithm SHA256).Hash.ToLowerInvariant()
-$meta = [ordered]@{ tag=$Tag; commit=$commit; node_version=$node; yarn_lock_sha256=$lockSha }
-New-Item -ItemType Directory -Path work -Force | Out-Null
-$meta | ConvertTo-Json | Set-Content -LiteralPath 'work/source-identity.json' -Encoding utf8
-Write-Host "Verified source tag $Tag at commit $commit; yarn.lock SHA256 $lockSha; Node $node"
+# Match upstream CI's recursive submodule checkout before npm installs local packages.
+& git -C $Source submodule update --init --recursive
+if ($LASTEXITCODE -ne 0) { throw 'Upstream submodule checkout failed' }
+& python "$PSScriptRoot/detect_build_system.py" --source $Source --output work/source-identity.json --tag $Tag --commit $commit
+if ($LASTEXITCODE -ne 0) { throw 'Unsupported upstream dependency system or invalid source identity' }
+Write-Host "Verified source tag $Tag at commit $commit"

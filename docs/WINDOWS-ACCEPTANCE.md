@@ -47,11 +47,11 @@ Use a disposable Windows test account/VM before testing with real repositories. 
 
 ## Installer/reinstallation
 
-- [ ] Confirm `.paf.exe` authentic PE, expected source/binary payload, matching SHA256SUMS.txt and independent NSIS identity.
+- [ ] Confirm `.paf.exe` authentic PE, expected source/binary payload, matching SHA256SUMS.txt and official-source provenance from the pinned v1.1.0 action.
 - [ ] Inspect setup UI; choose a new destination and verify correct folder.
 - [ ] Run reinstall/upgrade into same portable folder with existing Data and empty nested directories. Verify preserved Data bytes and tree.
 - [ ] Test running-app guard. Installer must refuse update when the app is active.
-- [ ] Test failed update and rollback. Do not delete `.__UPB_Backup` or `.__UPB_Stage` without verifying ownership and recovery.
+- [ ] Test failed update and rollback with a complete offline backup. The official engine is not the custom NSIS transaction engine; do not assume custom backup folders exist.
 - [ ] Validate obsolete binary removal and safeguard user edits placed inside managed App directories (archive them before upgrades).
 - [ ] Roll back to older app and check schema incompatibility; restore Data backup if required.
 
@@ -69,3 +69,13 @@ Do not write `USER-CONFIRMED` until the actual user reports successful applicati
 - [ ] Test installed GitHub Desktop sign-in after the portable session to confirm its production handler was preserved.
 
 - [ ] While the app is open, optionally run `Other/Source/Diagnose-Browser-SignIn.cmd` and verify per-user/effective routing points at this root launcher; do not disable script execution policy if blocked.
+
+## b1r9 official installer acceptance
+
+- [ ] Confirm official engine-specific output, 3.9.24 provenance, filename and SHA-256 match the build log.
+- [ ] Open root help.html and verify launch, sign-in, profile backup and support instructions.
+- [ ] Install to a fresh disposable path; check actual AppID-named destination and app launch.
+- [ ] Test update while GitHubDesktopPortable.exe is running; refuse/close as appropriate, then confirm full launcher exit before retry.
+- [ ] Test installer over existing AppID-named folder with nonempty Data, empty trees and a backed-up harmless TraceGuard fixture. Compare before/after file hashes and directory tree.
+- [ ] Confirm original independently published ZIP remains byte-identical after packaging-only retry; old ZIPs may lack help/config, which are added only to extracted staging.
+- [ ] Check real 3.7.1 sign-in, multiple accounts, Git operations and close/reopen. Do not assume prior OAuth tests prove newer app behavior.

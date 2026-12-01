@@ -59,7 +59,7 @@ jobs:
           & gh release download "$env:RELEASE_TAG" --repo "$env:GITHUB_REPOSITORY" --pattern "$env:ZIP_FILENAME" --pattern SHA256SUMS.txt --dir work/download
           if ($LASTEXITCODE -ne 0) { throw 'Failed to download both source ZIP and publisher checksum' }
           if (!(Test-Path -LiteralPath "work/download/$env:ZIP_FILENAME") -or !(Test-Path work/download/SHA256SUMS.txt)) { throw 'Release does not include expected ZIP and SHA256SUMS.txt' }
-          $outputTag = "$env:RELEASE_TAG-installer-$env:REVISION"
+          $outputTag = "$env:RELEASE_TAG-installer-$env:REVISION-official"
           "output_tag=$outputTag" | Out-File $env:GITHUB_OUTPUT -Append -Encoding utf8
 
       - name: Verify full published SHA256 + ZIP layout, extract into PortableApps staging
@@ -71,15 +71,23 @@ jobs:
             --checksums work/download/SHA256SUMS.txt --destination work --output dist
           if ($LASTEXITCODE -ne 0) { throw 'Previously released ZIP failed verification' }
 
+      - name: Prepare disposable AppID-matched staging for official installer
+        id: official_stage
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          python scripts/prepare_official.py --workspace work
+          if ($LASTEXITCODE -ne 0) { throw 'Official installer staging failed' }
+
       - name: Generate installer using pinned shared package builder, no source recompilation
         id: installer
+        if: steps.official_stage.outcome == 'success'
         continue-on-error: true
-        uses: vhick/Portable-Package-Builder@0112c35580e83b37eb8757ebcb949274e1631a04 # v1.0.0
+        uses: vhick/Portable-Package-Builder@9bf686ec29a46073ca3c27638e62862eb8cc9079 # v1.1.0
         with:
-          source-dir: work/GitHubDesktopPortable
-          output-dir: dist
-          engine: custom-nsis
-          running-exe: App\GitHubDesktop\GitHubDesktop.exe
+          source-dir: work/GitHubDesktopPortableVhick
+          output-dir: work/official-output
+          engine: official
           package-revision: ${{ inputs.installer_revision }}
           timeout-seconds: '1200'
 
@@ -89,11 +97,22 @@ jobs:
         if: steps.installer.outcome == 'success'
         shell: pwsh
         env:
-          INSTALLER_PATH: ${{ steps.installer.outputs.installer-file }}
-          INSTALLER_SHA256: ${{ steps.installer.outputs.installer-sha256 }}
+          INSTALLER_PATH: ${{ steps.installer.outputs.official-installer-file }}
+          INSTALLER_SHA256: ${{ steps.installer.outputs.official-installer-sha256 }}
+          INSTALLER_APP_ID: ${{ steps.installer.outputs.app-id }}
+          INSTALLER_APP_VERSION: ${{ steps.installer.outputs.app-version }}
+          INSTALLER_REVISION: ${{ inputs.installer_revision }}
         run: |
-          & ./scripts/validate_installer.ps1 -Installer $env:INSTALLER_PATH -ExpectedSha $env:INSTALLER_SHA256
-          if ($LASTEXITCODE -and $LASTEXITCODE -ne 0) { throw 'Independent installer validation failed' }
+          & ./scripts/validate_installer.ps1 -Installer $env:INSTALLER_PATH -ExpectedSha $env:INSTALLER_SHA256 `
+            -AppId $env:INSTALLER_APP_ID -AppVersion $env:INSTALLER_APP_VERSION -Revision $env:INSTALLER_REVISION `
+            -SourceDir work/GitHubDesktopPortableVhick
+          # Only the independently validated shared-action output enters release staging.
+          $verified = Get-Item -LiteralPath $env:INSTALLER_PATH -ErrorAction Stop
+          if ($verified.Name -notmatch '^GitHubDesktopPortableVhick_\d+\.\d+\.\d+\.\d+_official-r[1-9]\d{0,3}\.paf\.exe$') { throw 'Unexpected official installer filename' }
+          $destination = Join-Path 'dist' $verified.Name
+          if (Test-Path -LiteralPath $destination) { throw 'Refusing to overwrite release installer' }
+          Copy-Item -LiteralPath $verified.FullName -Destination $destination -ErrorAction Stop
+          if ((Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash -ine $env:INSTALLER_SHA256) { throw 'Copied installer checksum mismatch' }
 
       - name: Universal Publisher dry-run (both assets)
         if: steps.installer.outcome == 'success' && steps.validation.outcome == 'success'
@@ -120,6 +139,6 @@ jobs:
           dry-run: 'false'
 
       - name: Mark installer failure as failure, source ZIP is still unchanged
-        if: steps.installer.outcome == 'failure' || steps.validation.outcome == 'failure'
+        if: steps.official_stage.outcome == 'failure' || steps.installer.outcome == 'failure' || steps.validation.outcome == 'failure'
         shell: pwsh
         run: throw 'Installer generation/validation failed. Original published ZIP was not modified.'

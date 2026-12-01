@@ -49,10 +49,10 @@ class SafeAdapters(unittest.TestCase):
 
     def test_workflow_uses_only_pinned_actions_and_no_unsupported_mode(self):
         text=(ROOT/'.github/workflows/build-portableapps.yml').read_text(encoding='utf-8')
-        self.assertIn('0112c35580e83b37eb8757ebcb949274e1631a04', text)
+        self.assertIn('9bf686ec29a46073ca3c27638e62862eb8cc9079', text)
         self.assertIn('cb64f86ac2d8c67506db5832de07f9ff58cbeaeb', text)
-        self.assertIn('custom-nsis', text)
-        self.assertNotIn('engine: official', text)
+        self.assertIn('engine: official', text)
+        self.assertNotIn('engine: custom-nsis', text)
         self.assertIn('steps.installer.outcome', text)
 
     def test_b1r2_yarn_installs_dev_types_before_production_build(self):
@@ -65,13 +65,13 @@ class SafeAdapters(unittest.TestCase):
         production_env = script.index("$env:NODE_ENV = 'production'")
         build = script.index('build:prod', production_env)
         self.assertTrue(dev_env < install < verify < production_env < build)
-        self.assertIn("Missing root @types/glob despite full Yarn install", script)
+        self.assertIn("Missing root @types/glob despite full dependency install", script)
         self.assertNotIn('transpileOnly', script)
         self.assertNotIn('skipLibCheck', script)
 
     def test_latest_fresh_build_revision(self):
         workflow=(ROOT/'.github/workflows/build-portableapps.yml').read_text(encoding='utf-8')
-        self.assertIn('default: r7', workflow)
+        self.assertIn('default: r9', workflow)
         self.assertIn('scripts/build_source.ps1', workflow)
 
     def test_b1r3_launcher_compiler_avoids_nested_windows_cmd_quoting(self):
@@ -96,7 +96,7 @@ class SafeAdapters(unittest.TestCase):
         self.assertIn('ReadUInt16() -ne 0x8664',script)
         self.assertIn('user32.lib shell32.lib advapi32.lib',script)
         workflow=(ROOT/'.github/workflows/build-portableapps.yml').read_text(encoding='utf-8')
-        self.assertIn('default: r7',workflow)
+        self.assertIn('default: r9',workflow)
         self.assertIn('scripts/compile_launcher.ps1',workflow)
 
     def test_launcher_has_no_broad_delete(self):
@@ -201,7 +201,7 @@ class SafeAdapters(unittest.TestCase):
     def test_3611_dynamic_resolver_patcher_and_untouched_61_launcher(self):
         workflow=(ROOT/'.github/workflows/build-portableapps.yml').read_text(encoding='utf-8')
         self.assertNotIn('--adapter-max',workflow)
-        self.assertIn('default: r7',workflow)
+        self.assertIn('default: r9',workflow)
         resolver=(ROOT/'scripts/resolve_release.py').read_text(encoding='utf-8')
         self.assertNotIn('adapter_max',resolver)
         patch=(ROOT/'scripts/patch_source.py').read_text(encoding='utf-8')
@@ -329,7 +329,7 @@ class SafeAdapters(unittest.TestCase):
 
     def test_b1r6_docs_and_workflow_revision(self):
         workflow=(ROOT/'.github/workflows/build-portableapps.yml').read_text(encoding='utf-8')
-        self.assertIn('default: r7',workflow)
+        self.assertIn('default: r9',workflow)
         self.assertIn('build_source.ps1',workflow)
         release=(ROOT/'docs/RELEASE-NOTES-b1r6.md').read_text(encoding='utf-8')
         self.assertIn('__DEV_SECRETS__',release)
@@ -345,5 +345,159 @@ class SafeAdapters(unittest.TestCase):
         stage = (ROOT/'scripts/stage.py').read_text(encoding='utf-8')
         self.assertIn('Configure-Browser-SignIn.cmd', stage)
         self.assertIn('AuthProtocolRecovery.bin', stage)
+
+    def test_dependency_detection_reads_real_lockfile_shape(self):
+        detector = module('detect_build_system')
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root/'app').mkdir()
+            (root/'vendor/native').mkdir(parents=True)
+            (root/'.node-version').write_text('24.22.2\n', encoding='utf-8')
+            (root/'package.json').write_text(json.dumps({'scripts': {'build:prod':'npm run compile:prod && npm run package', 'postinstall':'ts-node script/post-install.ts'}, 'engines': {'npm': '>= 11.17.0'}}), encoding='utf-8')
+            for path in ('package-lock.json','app/package-lock.json','vendor/native/package-lock.json'):
+                (root/path).write_text('{"lockfileVersion":3}', encoding='utf-8')
+            actual = detector.detect(root)
+            self.assertEqual(actual['package_manager'], 'npm')
+            self.assertEqual(actual['npm_engine'], '>= 11.17.0')
+            self.assertEqual(set(actual['lockfiles']), {'package-lock.json','app/package-lock.json','vendor/native/package-lock.json'})
+            self.assertEqual(len(actual['lockfiles']['package-lock.json']), 64)
+            (root/'app/package-lock.json').unlink()
+            with self.assertRaisesRegex(RuntimeError, 'Missing root/app npm lockfile'):
+                detector.detect(root)
+            (root/'yarn.lock').touch()
+            with self.assertRaisesRegex(RuntimeError, 'ambiguous'):
+                detector.detect(root)
+
+    def test_legacy_yarn_detection_and_unknown_manager_rejection(self):
+        detector = module('detect_build_system')
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root/'app').mkdir(); (root/'vendor').mkdir()
+            (root/'.node-version').write_text('24.22.1', encoding='utf-8')
+            (root/'package.json').write_text(json.dumps({'scripts': {'build:prod':'yarn compile:prod', 'postinstall':'ts-node script/post-install.ts'}}), encoding='utf-8')
+            for path in ('yarn.lock','app/yarn.lock','vendor/yarn-1.22.22.js'):
+                (root/path).write_text('fixture', encoding='utf-8')
+            self.assertEqual(detector.detect(root)['package_manager'], 'yarn')
+            (root/'pnpm-lock.yaml').touch()
+            with self.assertRaisesRegex(RuntimeError, 'ambiguous'):
+                detector.detect(root)
+
+    def test_npm_dev_install_before_production_and_dynamic_cache(self):
+        script = (ROOT/'scripts/build_source.ps1').read_text(encoding='utf-8')
+        dev = script.index("$env:NODE_ENV = 'development'")
+        install = script.index('& $npm ci --include=dev --foreground-scripts')
+        production = script.index("$env:NODE_ENV = 'production'")
+        build = script.index('& $npm run build:prod')
+        self.assertTrue(dev < install < production < build)
+        self.assertIn('Assert-Lockfiles', script)
+        self.assertIn('does not satisfy upstream minimum', script)
+        workflow = (ROOT/'.github/workflows/build-portableapps.yml').read_text(encoding='utf-8')
+        self.assertIn('cache: ${{ steps.source.outputs.manager }}', workflow)
+        self.assertNotIn('cache: yarn', workflow)
+
+    def test_official_engine_pin_and_zip_fallback(self):
+        for workflow in (ROOT/'.github/workflows').glob('*.yml'):
+            text = workflow.read_text(encoding='utf-8')
+            self.assertIn('engine: official', text)
+            self.assertIn('vhick/Portable-Package-Builder@9bf686ec29a46073ca3c27638e62862eb8cc9079', text)
+            self.assertNotIn('official-tool-sha256:', text)
+            self.assertNotIn('official-tool-url:', text)
+            self.assertNotIn('running-exe:', text)
+            self.assertIn('steps.installer.outputs.official-installer-file', text)
+            self.assertIn('steps.installer.outputs.official-installer-sha256', text)
+            self.assertIn('steps.installer.outputs.app-id', text)
+            self.assertIn('steps.installer.outputs.app-version', text)
+            self.assertIn('source-dir: work/GitHubDesktopPortableVhick', text)
+            self.assertIn("steps.official_stage.outcome == 'failure'", text)
+            self.assertNotIn('engine: custom-nsis', text)
+
+    def test_official_staging_protects_nonempty_data_and_preserves_appid(self):
+        import sys
+        sys.path.insert(0, str(ROOT/'scripts'))
+        try:
+            official = module('prepare_official')
+        finally:
+            sys.path.pop(0)
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            source = work/'GitHubDesktopPortable'
+            ai = source/'App/AppInfo'; ai.mkdir(parents=True)
+            data = source/'Data/TraceGuard'; data.mkdir(parents=True)
+            ini = ai/'appinfo.ini'
+            ini.write_text('[Details]\nAppID=GitHubDesktopPortableVhick\n[Control]\nStart=GitHubDesktopPortable.exe\n', encoding='utf-8')
+            existing = data/'journal.bin'; existing.write_bytes(b'user-data-fixture')
+            with self.assertRaisesRegex(RuntimeError, 'actual user Data'):
+                official.prepare(work)
+            self.assertEqual(existing.read_bytes(), b'user-data-fixture')
+            self.assertFalse((ai/'installer.ini').exists())
+            existing.unlink()
+            result = official.prepare(work)
+            self.assertEqual(result.name, 'GitHubDesktopPortableVhick')
+            self.assertFalse(source.exists())
+            self.assertFalse((result/'App/AppInfo/installer.ini').exists())
+            settings = (result/'Other/Source/installer.ini').read_text(encoding='utf-8')
+            self.assertNotIn('RemoveDataDirectory', settings)
+            self.assertIn('CloseEXE=GitHubDesktopPortable.exe', settings)
+            self.assertIn('RemoveAppDirectory=true', settings)
+            self.assertIn('RemoveOtherDirectory=true', settings)
+            self.assertTrue((result/'Data/TraceGuard').is_dir())
+            self.assertTrue((result/'help.html').is_file())
+
+    def test_official_help_and_config_precede_zip(self):
+        stage = module('stage')
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td) / stage.FOLDER
+            root.mkdir()
+            stage.prepare_package_docs(root)
+            helpfile = root / 'help.html'
+            configfile = root / 'Other/Source/installer.ini'
+            stage.check_help(helpfile.read_text(encoding='utf-8'))
+            self.assertIn('GitHubDesktopPortable.exe', helpfile.read_text(encoding='utf-8'))
+            self.assertIn('TraceGuard', helpfile.read_text(encoding='utf-8'))
+            stage.check_installer_ini(configfile.read_text(encoding='utf-8'))
+            original = helpfile.read_bytes(), configfile.read_bytes()
+            stage.prepare_package_docs(root)
+            self.assertEqual(original, (helpfile.read_bytes(), configfile.read_bytes()))
+        source = (ROOT/'scripts/stage.py').read_text(encoding='utf-8')
+        self.assertLess(source.index('prepare_package_docs(root)', source.index('def build(')), source.index('with zipfile.ZipFile(zippath'))
+        self.assertIn('require_official_docs=True', source)
+
+    def test_old_help_without_body_fails_before_any_config_write(self):
+        stage = module('stage')
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            old = root/'help.html'
+            old.write_text('<html><h1>Existing GitHub Desktop help</h1></html>', encoding='utf-8')
+            before = old.read_bytes()
+            with self.assertRaisesRegex(RuntimeError, 'OFFICIAL_HELP_INVALID'):
+                stage.prepare_package_docs(root)
+            self.assertEqual(old.read_bytes(), before)
+            self.assertFalse((root/'Other/Source/installer.ini').exists())
+
+    def test_unsupported_or_legacy_installer_config_is_not_overwritten(self):
+        stage = module('stage')
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            legacy = root/'App/AppInfo/installer.ini'
+            legacy.parent.mkdir(parents=True)
+            legacy.write_text('[MainDirectories]\nRemoveDataDirectory=false\n', encoding='utf-8')
+            before = legacy.read_bytes()
+            with self.assertRaisesRegex(RuntimeError, 'legacy'):
+                stage.prepare_package_docs(root)
+            self.assertEqual(legacy.read_bytes(), before)
+            legacy.unlink()
+            cfg = root/'Other/Source/installer.ini'
+            cfg.parent.mkdir(parents=True)
+            cfg.write_text(stage.INSTALLER_INI.replace('RemoveAppDirectory=true', 'RemoveAppDirectory=false'), encoding='utf-8')
+            before = cfg.read_bytes()
+            with self.assertRaisesRegex(RuntimeError, 'Unexpected official installer.ini'):
+                stage.prepare_package_docs(root)
+            self.assertEqual(cfg.read_bytes(), before)
+            self.assertFalse((root/'help.html').exists())
+
+    def test_official_validator_checks_engine_specific_provenance_and_payload(self):
+        script = (ROOT/'scripts/validate_installer.ps1').read_text(encoding='utf-8')
+        for marker in ('official-3.9.24-source-compiled-bundled-nsis', '$Installer.json', '$Installer.sha256', 'App/GitHubDesktop/GitHubDesktop.exe', 'help.html', 'Unexpected official installer filename or revision', 'Installer contains unexpected Data payload'):
+            self.assertIn(marker, script)
 
 if __name__ == '__main__': unittest.main()

@@ -62,13 +62,14 @@ Evidence labels indicate what is observed *in source* vs inferred. No row below 
 
 | Component | Baseline tag | Immutable commit | Verified interface |
 | --- | --- | --- | --- |
-| Shared Package Builder | `v1.0.0` | `0112c35580e83b37eb8757ebcb949274e1631a04` | `source-dir`, `output-dir`, `engine=custom-nsis`, `running-exe`, `timeout-seconds`, `package-revision` and `installer-file`, `installer-sha256`, `app-id`, `app-version` outputs |
+| Shared Package Builder | `v1.1.0` | `9bf686ec29a46073ca3c27638e62862eb8cc9079` | `source-dir`, `output-dir`, `engine=official`, `timeout-seconds`, `package-revision`; optional `official-source-dir` omitted to use bundled 3.9.24. Outputs `official-installer-file`, `official-installer-sha256`, `app-id`, `app-version`. |
 | Universal Release Publisher | `v1.1.1` | `cb64f86ac2d8c67506db5832de07f9ff58cbeaeb` | `files`, `tag`, `release-title`, `tag-prefix`, `keep-releases`, `prune`, `dry-run`; generates `SHA256SUMS.txt`, protects publisher-owned releases |
 
 Actual read source files:
-- https://raw.githubusercontent.com/vhick/Portable-Package-Builder/v1.0.0/action.yml
-- https://raw.githubusercontent.com/vhick/Portable-Package-Builder/v1.0.0/scripts/build.ps1
-- https://raw.githubusercontent.com/vhick/Portable-Package-Builder/v1.0.0/nsis/community-installer.nsi
+- https://raw.githubusercontent.com/vhick/Portable-Package-Builder/v1.1.0/action.yml
+- https://raw.githubusercontent.com/vhick/Portable-Package-Builder/v1.1.0/scripts/build.ps1
+- https://raw.githubusercontent.com/vhick/Portable-Package-Builder/v1.1.0/scripts/build-official.ps1
+- https://raw.githubusercontent.com/vhick/Portable-Package-Builder/v1.1.0/scripts/generate-official-config.py
 - https://raw.githubusercontent.com/vhick/portable-release-publisher/v1.1.1/action.yml
 - https://raw.githubusercontent.com/vhick/portable-release-publisher/v1.1.1/scripts/publish.py
 - https://raw.githubusercontent.com/desktop/desktop/release-3.6.10/app/src/main-process/main.ts

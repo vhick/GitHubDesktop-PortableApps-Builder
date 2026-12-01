@@ -11,10 +11,10 @@ on:
       package_revision:
         description: 'Package revision r1, r2, etc. Increase after launcher/patch changes'
         required: true
-        default: r7
+        default: r9
         type: string
       publish:
-        description: 'Publish validated ZIP and PortableApps-style installer'
+        description: 'Publish validated ZIP and official-source PortableApps installer'
         required: true
         default: true
         type: boolean
@@ -61,12 +61,17 @@ jobs:
           "version=$($r.version)" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
 
       - name: Fetch exact upstream stable release tag and record provenance
+        id: source
         shell: pwsh
         env:
           SOURCE_TAG: ${{ steps.release.outputs.tag }}
         run: |
           & ./scripts/get_source.ps1 -Tag $env:SOURCE_TAG
           if ($LASTEXITCODE -and $LASTEXITCODE -ne 0) { throw 'Fetch failed' }
+          $meta = Get-Content work/source-identity.json -Raw | ConvertFrom-Json
+          "manager=$($meta.package_manager)" | Out-File $env:GITHUB_OUTPUT -Append -Encoding utf8
+          $lock = if ($meta.package_manager -eq 'npm') { 'package-lock.json' } elseif ($meta.package_manager -eq 'yarn') { 'yarn.lock' } else { throw 'Unknown package manager' }
+          "lockfile=$lock" | Out-File $env:GITHUB_OUTPUT -Append -Encoding utf8
 
       - name: Compute immutable source-build release identity
         id: identity
@@ -79,7 +84,7 @@ jobs:
           $upstreamShort = $src.commit.Substring(0,8)
           $builderShort = "$env:GITHUB_SHA".Substring(0,8)
           $ver = '${{ steps.release.outputs.version }}'
-          $tag = "portable-ghdesktop-v$ver-g$upstreamShort-b$builderShort-$env:PACKAGE_REVISION"
+          $tag = "portable-ghdesktop-v$ver-g$upstreamShort-b$builderShort-$env:PACKAGE_REVISION-official"
           "release_tag=$tag" | Out-File $env:GITHUB_OUTPUT -Append -Encoding utf8
           "release_title=GitHub Desktop Portable $ver ($env:PACKAGE_REVISION)" | Out-File $env:GITHUB_OUTPUT -Append -Encoding utf8
           Write-Host "Unambiguous release identity: $tag"
@@ -98,8 +103,11 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version-file: work/source/.node-version
-          cache: yarn
-          cache-dependency-path: work/source/yarn.lock
+          cache: ${{ steps.source.outputs.manager }}
+          cache-dependency-path: |
+            work/source/${{ steps.source.outputs.lockfile }}
+            work/source/app/${{ steps.source.outputs.lockfile }}
+            work/source/vendor/*/${{ steps.source.outputs.lockfile }}
 
       - name: Preflight and adapt stable GitHub Desktop source (strict source contracts)
         if: steps.already.outputs.skip != 'true'
@@ -142,16 +150,24 @@ jobs:
             --workspace work --output dist --github-output "$env:GITHUB_OUTPUT"
           if ($LASTEXITCODE -ne 0) { throw 'PortableApps ZIP validation failed' }
 
-      - name: Shared PortableApps-style installer (custom-nsis only)
-        id: installer
+      - name: Prepare disposable AppID-matched staging for official installer
+        id: official_stage
         if: steps.already.outputs.skip != 'true' && steps.zip.outcome == 'success'
         continue-on-error: true
-        uses: vhick/Portable-Package-Builder@0112c35580e83b37eb8757ebcb949274e1631a04 # v1.0.0 immutable
+        shell: pwsh
+        run: |
+          python scripts/prepare_official.py --workspace work
+          if ($LASTEXITCODE -ne 0) { throw 'Official installer staging failed' }
+
+      - name: Shared official PortableApps installer (bundled 3.9.24 source)
+        id: installer
+        if: steps.already.outputs.skip != 'true' && steps.zip.outcome == 'success' && steps.official_stage.outcome == 'success'
+        continue-on-error: true
+        uses: vhick/Portable-Package-Builder@9bf686ec29a46073ca3c27638e62862eb8cc9079 # v1.1.0 immutable
         with:
-          source-dir: work/GitHubDesktopPortable
-          output-dir: dist
-          engine: custom-nsis
-          running-exe: App\GitHubDesktop\GitHubDesktop.exe
+          source-dir: work/GitHubDesktopPortableVhick
+          output-dir: work/official-output
+          engine: official
           timeout-seconds: '1200'
           package-revision: ${{ inputs.package_revision }}
 
@@ -161,11 +177,22 @@ jobs:
         continue-on-error: true
         shell: pwsh
         env:
-          INSTALLER_PATH: ${{ steps.installer.outputs.installer-file }}
-          INSTALLER_SHA256: ${{ steps.installer.outputs.installer-sha256 }}
+          INSTALLER_PATH: ${{ steps.installer.outputs.official-installer-file }}
+          INSTALLER_SHA256: ${{ steps.installer.outputs.official-installer-sha256 }}
+          INSTALLER_APP_ID: ${{ steps.installer.outputs.app-id }}
+          INSTALLER_APP_VERSION: ${{ steps.installer.outputs.app-version }}
+          INSTALLER_REVISION: ${{ inputs.package_revision }}
         run: |
-          & ./scripts/validate_installer.ps1 -Installer $env:INSTALLER_PATH -ExpectedSha $env:INSTALLER_SHA256
-          if ($LASTEXITCODE -and $LASTEXITCODE -ne 0) { throw 'Independent installer validation failed' }
+          & ./scripts/validate_installer.ps1 -Installer $env:INSTALLER_PATH -ExpectedSha $env:INSTALLER_SHA256 `
+            -AppId $env:INSTALLER_APP_ID -AppVersion $env:INSTALLER_APP_VERSION -Revision $env:INSTALLER_REVISION `
+            -SourceDir work/GitHubDesktopPortableVhick
+          # Only the independently validated shared-action output enters release staging.
+          $verified = Get-Item -LiteralPath $env:INSTALLER_PATH -ErrorAction Stop
+          if ($verified.Name -notmatch '^GitHubDesktopPortableVhick_\d+\.\d+\.\d+\.\d+_official-r[1-9]\d{0,3}\.paf\.exe$') { throw 'Unexpected official installer filename' }
+          $destination = Join-Path 'dist' $verified.Name
+          if (Test-Path -LiteralPath $destination) { throw 'Refusing to overwrite release installer' }
+          Copy-Item -LiteralPath $verified.FullName -Destination $destination -ErrorAction Stop
+          if ((Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash -ine $env:INSTALLER_SHA256) { throw 'Copied installer checksum mismatch' }
 
       - name: Dry-run validated ZIP and installer publication first
         if: steps.already.outputs.skip != 'true' && steps.installer.outcome == 'success' && steps.installer_validation.outcome == 'success'
@@ -192,7 +219,7 @@ jobs:
           dry-run: 'false'
 
       - name: ZIP-only publisher dry run after installer failure (do not claim installer succeeded)
-        if: inputs.publish && steps.already.outputs.skip != 'true' && steps.zip.outcome == 'success' && (steps.installer.outcome == 'failure' || steps.installer_validation.outcome == 'failure')
+        if: inputs.publish && steps.already.outputs.skip != 'true' && steps.zip.outcome == 'success' && (steps.official_stage.outcome == 'failure' || steps.installer.outcome == 'failure' || steps.installer_validation.outcome == 'failure')
         uses: vhick/portable-release-publisher@cb64f86ac2d8c67506db5832de07f9ff58cbeaeb
         with:
           files: 'dist/*.zip'
@@ -204,7 +231,7 @@ jobs:
           dry-run: 'true'
 
       - name: Preserve validated ZIP in separate clearly marked ZIP-only release
-        if: inputs.publish && steps.already.outputs.skip != 'true' && steps.zip.outcome == 'success' && (steps.installer.outcome == 'failure' || steps.installer_validation.outcome == 'failure')
+        if: inputs.publish && steps.already.outputs.skip != 'true' && steps.zip.outcome == 'success' && (steps.official_stage.outcome == 'failure' || steps.installer.outcome == 'failure' || steps.installer_validation.outcome == 'failure')
         uses: vhick/portable-release-publisher@cb64f86ac2d8c67506db5832de07f9ff58cbeaeb
         with:
           files: 'dist/*.zip'
@@ -216,6 +243,6 @@ jobs:
           dry-run: 'false'
 
       - name: Fail job clearly if installer build or validation failed
-        if: steps.already.outputs.skip != 'true' && steps.zip.outcome == 'success' && (steps.installer.outcome == 'failure' || steps.installer_validation.outcome == 'failure')
+        if: steps.already.outputs.skip != 'true' && steps.zip.outcome == 'success' && (steps.official_stage.outcome == 'failure' || steps.installer.outcome == 'failure' || steps.installer_validation.outcome == 'failure')
         shell: pwsh
         run: throw 'PortableApps ZIP validated, but installer failed. Inspect the separate ZIP-only release if publish was selected.'
