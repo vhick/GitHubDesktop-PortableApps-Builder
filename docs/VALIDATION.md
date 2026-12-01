@@ -104,3 +104,9 @@ The kit ZIP itself is a *source builder kit*, not a compiled PortableApps applic
 - **SOURCE-INSPECTED:** `app/app-info.ts` chooses `__DEV_SECRETS__ = true` for this source build with no injected OAuth client secret. The matching `app/src/main-process/main.ts` auth protocol is `x-github-desktop-dev-auth`, contrary to b1r4/b1r5's `x-github-desktop-auth` handler.
 - **STATIC-VALIDATED:** b1r6 guards the compiled webpack main.js against missing dev-auth scheme; its launcher uses independent old/new registry journals and retains the b1r5 lifecycle fixes. Python tests explicitly assert the scheme contract.
 - **NOT YET VERIFIED:** hosted Windows compilation of b1r6, actual browser redirect and token exchange, installer upgrade, registry recovery, installed-app coexistence, publisher.
+
+## b1r11
+- WINDOWS-COMPILED and ZIP published (b1r10, user-supplied CI log): GitHub Desktop 3.7.1, launcher, verified ZIP.
+- FAILED/BLOCKED: official PAF compiler file-open error, likely legacy long path handling.
+- STATIC-VALIDATED (b1r11): short isolated output path and payload preflight tests, workflow integration.
+- NOT YET VERIFIED: b1r11 Windows installer compilation, publication, installer execution/upgrade and 3.7.1 GUI/authentication.

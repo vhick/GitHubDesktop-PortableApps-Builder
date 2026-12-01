@@ -21,7 +21,7 @@ if ($provenance.app_id -cne $AppId -or $provenance.folder -cne $AppId -or $prove
     $provenance.engine -cne 'official' -or $provenance.provenance -cne 'official-3.9.24-source-compiled-bundled-nsis' -or
     $provenance.sha256 -ine $sha -or $provenance.file -ine (Get-Item -LiteralPath $Installer).FullName) { throw 'Installer provenance mismatch' }
 $sidecar = (Get-Content -LiteralPath "$Installer.sha256" -Raw -Encoding ascii).Trim()
-if ($sidecar -ine "$sha  $expectedName") { throw 'Shared installer checksum sidecar mismatch' }
+if ($sidecar -notmatch ('^' + [regex]::Escape($sha) + '[ \t]+' + [regex]::Escape($expectedName) + '$')) { throw 'Shared installer checksum sidecar mismatch' }
 $f = [IO.File]::OpenRead((Resolve-Path -LiteralPath $Installer).Path)
 try {
   $r = [IO.BinaryReader]::new($f)
