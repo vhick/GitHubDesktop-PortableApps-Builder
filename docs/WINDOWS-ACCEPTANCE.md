@@ -79,3 +79,11 @@ Do not write `USER-CONFIRMED` until the actual user reports successful applicati
 - [ ] Test installer over existing AppID-named folder with nonempty Data, empty trees and a backed-up harmless TraceGuard fixture. Compare before/after file hashes and directory tree.
 - [ ] Confirm original independently published ZIP remains byte-identical after packaging-only retry; old ZIPs may lack help/config, which are added only to extracted staging.
 - [ ] Check real 3.7.1 sign-in, multiple accounts, Git operations and close/reopen. Do not assume prior OAuth tests prove newer app behavior.
+
+## b1r12 folder identity
+
+- [ ] Inspect ZIP root and appinfo.ini: both GitHubDesktopPortable; root launcher unchanged.
+- [ ] Install the PAF in a new disposable parent directory; verify actual child folder GitHubDesktopPortable and verify AppID in installed appinfo.ini.
+- [ ] Verify no GitHubDesktopPortableVhick directory was created by the new installer.
+- [ ] Test upgrade on a backup of this builder's own package with a nonempty Data directory. Never use a different publisher's package for this test.
+- [ ] Confirm clean recovery before moving an older installation, preserve a full backup, and test launch/sign-in after relocation.

@@ -110,3 +110,9 @@ The kit ZIP itself is a *source builder kit*, not a compiled PortableApps applic
 - FAILED/BLOCKED: official PAF compiler file-open error, likely legacy long path handling.
 - STATIC-VALIDATED (b1r11): short isolated output path and payload preflight tests, workflow integration.
 - NOT YET VERIFIED: b1r11 Windows installer compilation, publication, installer execution/upgrade and 3.7.1 GUI/authentication.
+
+## b1r12
+
+- USER-CONFIRMED: b1r11 successful official installer packaging for 3.7.1.
+- STATIC-VALIDATED: new matching AppID/root, no staging rename, legacy identity rejection, workflow/installer checks and previous regression fixtures.
+- NOT YET VERIFIED: Windows compilation, actual new PAF install destination, runtime, upgrade and collision protection at installation. No automatic foreign-package ownership guard is present.

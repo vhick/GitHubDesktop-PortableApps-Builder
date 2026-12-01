@@ -13,8 +13,8 @@ class InstallerPaths(unittest.TestCase):
         old = r"D:\a\GitHubDesktop-PortableApps-Builder\GitHubDesktop-PortableApps-Builder\work\official-output"
         short = r"D:\a\_temp\paf-abcdefgh"
         norm, raw = paths.projected_paths(old, paths.KNOWN_RESOURCE)
-        self.assertEqual(paths.units(norm), 243)
-        self.assertEqual(paths.units(raw), 262)
+        self.assertEqual(paths.units(norm), 238)
+        self.assertEqual(paths.units(raw), 257)
         self.assertLess(max(map(paths.units, paths.projected_paths(short, paths.KNOWN_RESOURCE))), 200)
 
     def test_unicode_count(self):

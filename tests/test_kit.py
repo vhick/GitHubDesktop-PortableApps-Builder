@@ -71,7 +71,7 @@ class SafeAdapters(unittest.TestCase):
 
     def test_latest_fresh_build_revision(self):
         workflow=(ROOT/'.github/workflows/build-portableapps.yml').read_text(encoding='utf-8')
-        self.assertIn('default: r11', workflow)
+        self.assertIn('default: r12', workflow)
         self.assertIn('scripts/build_source.ps1', workflow)
 
     def test_b1r3_launcher_compiler_avoids_nested_windows_cmd_quoting(self):
@@ -96,7 +96,7 @@ class SafeAdapters(unittest.TestCase):
         self.assertIn('ReadUInt16() -ne 0x8664',script)
         self.assertIn('user32.lib shell32.lib advapi32.lib',script)
         workflow=(ROOT/'.github/workflows/build-portableapps.yml').read_text(encoding='utf-8')
-        self.assertIn('default: r11',workflow)
+        self.assertIn('default: r12',workflow)
         self.assertIn('scripts/compile_launcher.ps1',workflow)
 
     def test_launcher_has_no_broad_delete(self):
@@ -201,7 +201,7 @@ class SafeAdapters(unittest.TestCase):
     def test_3611_dynamic_resolver_patcher_and_untouched_61_launcher(self):
         workflow=(ROOT/'.github/workflows/build-portableapps.yml').read_text(encoding='utf-8')
         self.assertNotIn('--adapter-max',workflow)
-        self.assertIn('default: r11',workflow)
+        self.assertIn('default: r12',workflow)
         resolver=(ROOT/'scripts/resolve_release.py').read_text(encoding='utf-8')
         self.assertNotIn('adapter_max',resolver)
         patch=(ROOT/'scripts/patch_source.py').read_text(encoding='utf-8')
@@ -210,9 +210,10 @@ class SafeAdapters(unittest.TestCase):
         launcher=(ROOT/'launcher/GitHubDesktopPortable.cpp').read_text(encoding='utf-8')
         self.assertIn('x-github-desktop-dev-auth://',launcher)
 
-    def test_package_appid_unique(self):
+    def test_package_appid_matches_root(self):
         s=module('stage')
-        self.assertEqual(s.APP_ID, 'GitHubDesktopPortableVhick')
+        self.assertEqual(s.APP_ID, 'GitHubDesktopPortable')
+        self.assertEqual(s.APP_ID, s.FOLDER)
 
 
     def test_b1r4_opt_in_reversible_callback_is_bounded(self):
@@ -329,7 +330,7 @@ class SafeAdapters(unittest.TestCase):
 
     def test_b1r6_docs_and_workflow_revision(self):
         workflow=(ROOT/'.github/workflows/build-portableapps.yml').read_text(encoding='utf-8')
-        self.assertIn('default: r11',workflow)
+        self.assertIn('default: r12',workflow)
         self.assertIn('build_source.ps1',workflow)
         release=(ROOT/'docs/RELEASE-NOTES-b1r6.md').read_text(encoding='utf-8')
         self.assertIn('__DEV_SECRETS__',release)
@@ -407,7 +408,7 @@ class SafeAdapters(unittest.TestCase):
             self.assertIn('steps.installer.outputs.official-installer-sha256', text)
             self.assertIn('steps.installer.outputs.app-id', text)
             self.assertIn('steps.installer.outputs.app-version', text)
-            self.assertIn('source-dir: work/GitHubDesktopPortableVhick', text)
+            self.assertIn('source-dir: work/GitHubDesktopPortable', text)
             self.assertIn("steps.official_stage.outcome == 'failure'", text)
             self.assertNotIn('engine: custom-nsis', text)
 
@@ -424,7 +425,7 @@ class SafeAdapters(unittest.TestCase):
             ai = source/'App/AppInfo'; ai.mkdir(parents=True)
             data = source/'Data/TraceGuard'; data.mkdir(parents=True)
             ini = ai/'appinfo.ini'
-            ini.write_text('[Details]\nAppID=GitHubDesktopPortableVhick\n[Control]\nStart=GitHubDesktopPortable.exe\n', encoding='utf-8')
+            ini.write_text('[Details]\nAppID=GitHubDesktopPortable\n[Control]\nStart=GitHubDesktopPortable.exe\n', encoding='utf-8')
             existing = data/'journal.bin'; existing.write_bytes(b'user-data-fixture')
             with self.assertRaisesRegex(RuntimeError, 'actual user Data'):
                 official.prepare(work)
@@ -432,8 +433,9 @@ class SafeAdapters(unittest.TestCase):
             self.assertFalse((ai/'installer.ini').exists())
             existing.unlink()
             result = official.prepare(work)
-            self.assertEqual(result.name, 'GitHubDesktopPortableVhick')
-            self.assertFalse(source.exists())
+            self.assertEqual(result.name, 'GitHubDesktopPortable')
+            self.assertEqual(result, source)
+            self.assertTrue(source.exists())
             self.assertFalse((result/'App/AppInfo/installer.ini').exists())
             settings = (result/'Other/Source/installer.ini').read_text(encoding='utf-8')
             self.assertNotIn('RemoveDataDirectory', settings)
@@ -442,6 +444,39 @@ class SafeAdapters(unittest.TestCase):
             self.assertIn('RemoveOtherDirectory=true', settings)
             self.assertTrue((result/'Data/TraceGuard').is_dir())
             self.assertTrue((result/'help.html').is_file())
+
+    def test_old_appid_rejected_without_mutating_stage(self):
+        import sys
+        sys.path.insert(0, str(ROOT/'scripts'))
+        try:
+            official = module('prepare_official')
+        finally:
+            sys.path.pop(0)
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)/'GitHubDesktopPortable'
+            ini = root/'App/AppInfo/appinfo.ini'
+            ini.parent.mkdir(parents=True)
+            ini.write_text('[Details]\nAppID=GitHubDesktopPortableVhick\n[Control]\nStart=GitHubDesktopPortable.exe\n', encoding='utf-8')
+            before = ini.read_bytes()
+            with self.assertRaisesRegex(RuntimeError, 'Legacy GitHubDesktopPortableVhick AppID'):
+                official.prepare(Path(td))
+            self.assertEqual(ini.read_bytes(), before)
+            self.assertFalse((root/'help.html').exists())
+            self.assertFalse((Path(td)/'GitHubDesktopPortableVhick').exists())
+
+    def test_installer_identity_and_filename_consistent(self):
+        for workflow in (ROOT/'.github/workflows').glob('*.yml'):
+            text = workflow.read_text(encoding='utf-8')
+            self.assertNotIn('GitHubDesktopPortableVhick', text)
+            self.assertIn('source-dir: work/GitHubDesktopPortable', text)
+            self.assertIn('isolated-source/GitHubDesktopPortable/', text)
+            self.assertIn('^GitHubDesktopPortable_', text)
+            self.assertIn('default: r12', text)
+        script = (ROOT/'scripts/validate_installer.ps1').read_text(encoding='utf-8')
+        self.assertIn("$AppId -cne 'GitHubDesktopPortable'", script)
+        self.assertIn('$provenance.folder -cne $AppId', script)
+        self.assertIn('"${AppId}_${AppVersion}_official-${Revision}.paf.exe"', script)
+        self.assertNotIn('GitHubDesktopPortableVhick', script)
 
     def test_official_help_and_config_precede_zip(self):
         stage = module('stage')

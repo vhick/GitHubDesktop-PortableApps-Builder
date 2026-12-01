@@ -8,7 +8,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 if (!(Test-Path -LiteralPath $Installer -PathType Leaf)) { throw "Missing installer: $Installer" }
-if ($ExpectedSha -notmatch '^[a-fA-F0-9]{64}$' -or $AppId -cne 'GitHubDesktopPortableVhick' -or $AppVersion -notmatch '^\d+\.\d+\.\d+\.\d+$' -or $Revision -notmatch '^r[1-9]\d{0,3}$') { throw 'Invalid official action output identity' }
+if ($ExpectedSha -notmatch '^[a-fA-F0-9]{64}$' -or $AppId -cne 'GitHubDesktopPortable' -or $AppVersion -notmatch '^\d+\.\d+\.\d+\.\d+$' -or $Revision -notmatch '^r[1-9]\d{0,3}$') { throw 'Invalid official action output identity' }
 $ini = Get-Content -LiteralPath (Join-Path $SourceDir 'App/AppInfo/appinfo.ini') -Raw -Encoding utf8
 if ($ini -notmatch ('(?im)^AppID=' + [regex]::Escape($AppId) + '\s*$') -or $ini -notmatch ('(?im)^PackageVersion=' + [regex]::Escape($AppVersion) + '\s*$')) { throw 'Official action output identity does not match source metadata' }
 $expectedName = "${AppId}_${AppVersion}_official-${Revision}.paf.exe"

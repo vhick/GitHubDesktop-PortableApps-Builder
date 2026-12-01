@@ -12,8 +12,9 @@ import struct
 import sys
 import zipfile
 
-APP_ID = 'GitHubDesktopPortableVhick'
 FOLDER = 'GitHubDesktopPortable'
+APP_ID = FOLDER
+LEGACY_APP_ID = 'GitHubDesktopPortableVhick'
 
 # Official engine v1.1.0 reads this file from Other/Source, not App/AppInfo.
 # The vendor source excludes Data; RemoveDataDirectory is not a supported key.
@@ -47,7 +48,11 @@ Windows credential storage and notification activation may remain host-bound.</p
 Back up the entire Data directory, including AuthRedirectConsent.txt and TraceGuard.
 Never delete pending recovery journals. The installer can replace App and Other;
 back up any personal files stored there before upgrading. Check the actual install
-folder, since the AppID may differ from the ZIP folder. Do not merge live profiles.</p>
+folder (GitHubDesktopPortable). If migrating from GitHubDesktopPortableVhick,
+close all processes, verify clean TraceGuard recovery, and back up the complete old
+folder. Rename only your own installation if the new destination does not exist;
+otherwise keep the installations separate. Another independent project uses the
+same AppID; never install over a different publisher's package. Do not merge live profiles.</p>
 <h2>Help and licensing</h2>
 <p>See <a href="Other/Source/PORTABILITY-LIMITS.txt">portability limits</a> and
 <a href="Other/Source/PACKAGE-BUILD.txt">build provenance</a>.
@@ -239,6 +244,13 @@ Start=GitHubDesktopPortable.exe
             f.write(f'zip_file={zippath.as_posix()}\n')
             f.write(f'package_version={package_version}\n')
 
+def validate_app_identity(cfg):
+    app_id = cfg.get('Details', 'AppID')
+    if app_id == LEGACY_APP_ID:
+        raise RuntimeError('Legacy GitHubDesktopPortableVhick AppID: run a full r12+ build for the new folder identity; original ZIP remains unchanged')
+    if app_id != APP_ID or cfg.get('Control', 'Start') != FOLDER + '.exe':
+        raise RuntimeError('Incorrect PortableApps metadata')
+
 def verify_zip(path: Path, version: str | None = None, pkg_version: str | None = None, *, require_official_docs: bool = False):
     with zipfile.ZipFile(path) as f:
         bad = f.testzip()
@@ -268,8 +280,7 @@ def verify_zip(path: Path, version: str | None = None, pkg_version: str | None =
             if struct.unpack_from('<H', data, peoff+4)[0] != 0x8664: raise RuntimeError('ZIP architecture wrong')
         text = f.read(base+'App/AppInfo/appinfo.ini').decode('utf-8')
         cfg = configparser.ConfigParser(); cfg.read_string(text)
-        if cfg.get('Details','AppID') != APP_ID or cfg.get('Control','Start') != 'GitHubDesktopPortable.exe':
-            raise RuntimeError('Incorrect PortableApps metadata')
+        validate_app_identity(cfg)
         if pkg_version and cfg.get('Version','PackageVersion') != pkg_version: raise RuntimeError('PackageVersion mismatch')
         if version and not text.count(f'DisplayVersion={version}'): raise RuntimeError('DisplayVersion mismatch')
     print('STATIC-VALIDATED: PortableApps ZIP integrity, layout, PE headers, AppID, and metadata')

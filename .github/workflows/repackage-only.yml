@@ -14,7 +14,7 @@ on:
       installer_revision:
         description: 'Independent installer/package revision, r1 / r2 / ...'
         required: true
-        default: r11
+        default: r12
         type: string
       publish:
         description: 'Publish original verified ZIP + new installer'
@@ -84,7 +84,7 @@ jobs:
         run: |
           python scripts/prepare_official.py --workspace work
           if ($LASTEXITCODE -ne 0) { throw 'Official installer staging failed' }
-          python scripts/prepare_installer_paths.py --source work/GitHubDesktopPortableVhick --github-output "$env:GITHUB_OUTPUT"
+          python scripts/prepare_installer_paths.py --source work/GitHubDesktopPortable --github-output "$env:GITHUB_OUTPUT"
           if ($LASTEXITCODE -ne 0) { throw 'Official installer path preflight failed' }
 
       - name: Generate installer using pinned shared package builder, no source recompilation
@@ -93,7 +93,7 @@ jobs:
         continue-on-error: true
         uses: vhick/Portable-Package-Builder@9bf686ec29a46073ca3c27638e62862eb8cc9079 # v1.1.0
         with:
-          source-dir: work/GitHubDesktopPortableVhick
+          source-dir: work/GitHubDesktopPortable
           output-dir: ${{ steps.official_stage.outputs.output_dir }}
           engine: official
           package-revision: ${{ inputs.installer_revision }}
@@ -107,8 +107,8 @@ jobs:
           SHORT_OUTPUT: ${{ steps.official_stage.outputs.output_dir }}
         run: |
           $relative = 'App/GitHubDesktop/resources/app/copilot/builtin-skills/customize-cloud-agent/SKILL.md'
-          $original = Join-Path 'work/GitHubDesktopPortableVhick' $relative
-          $isolated = Join-Path $env:SHORT_OUTPUT "_upb_work/official/isolated-source/GitHubDesktopPortableVhick/$relative"
+          $original = Join-Path 'work/GitHubDesktopPortable' $relative
+          $isolated = Join-Path $env:SHORT_OUTPUT "_upb_work/official/isolated-source/GitHubDesktopPortable/$relative"
           foreach ($file in @($original, $isolated)) {
             $full = [IO.Path]::GetFullPath($file)
             Write-Host "Resource path length=$($full.Length); exists=$(Test-Path -LiteralPath $full -PathType Leaf)"
@@ -131,10 +131,10 @@ jobs:
         run: |
           & ./scripts/validate_installer.ps1 -Installer $env:INSTALLER_PATH -ExpectedSha $env:INSTALLER_SHA256 `
             -AppId $env:INSTALLER_APP_ID -AppVersion $env:INSTALLER_APP_VERSION -Revision $env:INSTALLER_REVISION `
-            -SourceDir work/GitHubDesktopPortableVhick
+            -SourceDir work/GitHubDesktopPortable
           # Only the independently validated shared-action output enters release staging.
           $verified = Get-Item -LiteralPath $env:INSTALLER_PATH -ErrorAction Stop
-          if ($verified.Name -notmatch '^GitHubDesktopPortableVhick_\d+\.\d+\.\d+\.\d+_official-r[1-9]\d{0,3}\.paf\.exe$') { throw 'Unexpected official installer filename' }
+          if ($verified.Name -notmatch '^GitHubDesktopPortable_\d+\.\d+\.\d+\.\d+_official-r[1-9]\d{0,3}\.paf\.exe$') { throw 'Unexpected official installer filename' }
           $destination = Join-Path 'dist' $verified.Name
           if (Test-Path -LiteralPath $destination) { throw 'Refusing to overwrite release installer' }
           Copy-Item -LiteralPath $verified.FullName -Destination $destination -ErrorAction Stop
