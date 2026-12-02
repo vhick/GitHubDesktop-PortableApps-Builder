@@ -116,3 +116,10 @@ The kit ZIP itself is a *source builder kit*, not a compiled PortableApps applic
 - USER-CONFIRMED: b1r11 successful official installer packaging for 3.7.1.
 - STATIC-VALIDATED: new matching AppID/root, no staging rename, legacy identity rejection, workflow/installer checks and previous regression fixtures.
 - NOT YET VERIFIED: Windows compilation, actual new PAF install destination, runtime, upgrade and collision protection at installation. No automatic foreign-package ownership guard is present.
+
+## b1r13
+
+- FAILED/BLOCKED (b1r12 Windows CI, logs_126244095688.zip): 46 of 47 tests passed; the staging identity assertion compared `runneradmin` to `RUNNER~1`. No upstream build or installer ran.
+- SOURCE-INSPECTED: prepare_official.prepare resolves the workspace and returns its existing AppID-matched directory. The test now uses Path.samefile() instead of lexical equality.
+- STATIC-VALIDATED / LOCAL FIXTURE: same filesystem object under a noncanonical path containing `..`, and rejection of an unrelated existing directory; this is not an actual Windows 8.3 runtime test. Production scripts and launcher unchanged.
+- NOT YET VERIFIED: b1r13 Windows self-tests, compilation, official installer destination, interactive profile/authentication and upgrades.

@@ -14,7 +14,7 @@ on:
       installer_revision:
         description: 'Independent installer/package revision, r1 / r2 / ...'
         required: true
-        default: r12
+        default: r13
         type: string
       publish:
         description: 'Publish original verified ZIP + new installer'

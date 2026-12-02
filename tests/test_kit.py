@@ -71,7 +71,7 @@ class SafeAdapters(unittest.TestCase):
 
     def test_latest_fresh_build_revision(self):
         workflow=(ROOT/'.github/workflows/build-portableapps.yml').read_text(encoding='utf-8')
-        self.assertIn('default: r12', workflow)
+        self.assertIn('default: r13', workflow)
         self.assertIn('scripts/build_source.ps1', workflow)
 
     def test_b1r3_launcher_compiler_avoids_nested_windows_cmd_quoting(self):
@@ -96,7 +96,7 @@ class SafeAdapters(unittest.TestCase):
         self.assertIn('ReadUInt16() -ne 0x8664',script)
         self.assertIn('user32.lib shell32.lib advapi32.lib',script)
         workflow=(ROOT/'.github/workflows/build-portableapps.yml').read_text(encoding='utf-8')
-        self.assertIn('default: r12',workflow)
+        self.assertIn('default: r13',workflow)
         self.assertIn('scripts/compile_launcher.ps1',workflow)
 
     def test_launcher_has_no_broad_delete(self):
@@ -201,7 +201,7 @@ class SafeAdapters(unittest.TestCase):
     def test_3611_dynamic_resolver_patcher_and_untouched_61_launcher(self):
         workflow=(ROOT/'.github/workflows/build-portableapps.yml').read_text(encoding='utf-8')
         self.assertNotIn('--adapter-max',workflow)
-        self.assertIn('default: r12',workflow)
+        self.assertIn('default: r13',workflow)
         resolver=(ROOT/'scripts/resolve_release.py').read_text(encoding='utf-8')
         self.assertNotIn('adapter_max',resolver)
         patch=(ROOT/'scripts/patch_source.py').read_text(encoding='utf-8')
@@ -330,7 +330,7 @@ class SafeAdapters(unittest.TestCase):
 
     def test_b1r6_docs_and_workflow_revision(self):
         workflow=(ROOT/'.github/workflows/build-portableapps.yml').read_text(encoding='utf-8')
-        self.assertIn('default: r12',workflow)
+        self.assertIn('default: r13',workflow)
         self.assertIn('build_source.ps1',workflow)
         release=(ROOT/'docs/RELEASE-NOTES-b1r6.md').read_text(encoding='utf-8')
         self.assertIn('__DEV_SECRETS__',release)
@@ -434,7 +434,9 @@ class SafeAdapters(unittest.TestCase):
             existing.unlink()
             result = official.prepare(work)
             self.assertEqual(result.name, 'GitHubDesktopPortable')
-            self.assertEqual(result, source)
+            # Windows TEMP may use an 8.3 alias; prepare() resolves it.
+            # Compare filesystem identity, not the lexical path spelling.
+            self.assertTrue(result.samefile(source))
             self.assertTrue(source.exists())
             self.assertFalse((result/'App/AppInfo/installer.ini').exists())
             settings = (result/'Other/Source/installer.ini').read_text(encoding='utf-8')
@@ -444,6 +446,36 @@ class SafeAdapters(unittest.TestCase):
             self.assertIn('RemoveOtherDirectory=true', settings)
             self.assertTrue((result/'Data/TraceGuard').is_dir())
             self.assertTrue((result/'help.html').is_file())
+
+    def test_official_staging_accepts_alternate_workspace_spelling(self):
+        import sys
+        sys.path.insert(0, str(ROOT/'scripts'))
+        try:
+            official = module('prepare_official')
+        finally:
+            sys.path.pop(0)
+        with tempfile.TemporaryDirectory() as td:
+            work = Path(td)
+            source = work/'GitHubDesktopPortable'
+            ai = source/'App/AppInfo'
+            ai.mkdir(parents=True)
+            (ai/'appinfo.ini').write_text(
+                '[Details]\nAppID=GitHubDesktopPortable\n[Control]\nStart=GitHubDesktopPortable.exe\n',
+                encoding='utf-8')
+            other = work/'different-directory'
+            other.mkdir()
+            # An existing intermediate directory followed by '..' provides
+            # a noncanonical spelling on both Windows and POSIX. It models
+            # the identity distinction exposed by the Windows 8.3 alias.
+            alias_work = other/'..'
+            alias_source = alias_work/'GitHubDesktopPortable'
+            result = official.prepare(alias_work)
+            self.assertNotEqual(result, alias_source)
+            self.assertTrue(result.samefile(alias_source))
+            self.assertTrue(result.samefile(source))
+            self.assertFalse(result.samefile(other))
+            self.assertEqual(result.name, 'GitHubDesktopPortable')
+            self.assertTrue((source/'help.html').is_file())
 
     def test_old_appid_rejected_without_mutating_stage(self):
         import sys
@@ -471,7 +503,7 @@ class SafeAdapters(unittest.TestCase):
             self.assertIn('source-dir: work/GitHubDesktopPortable', text)
             self.assertIn('isolated-source/GitHubDesktopPortable/', text)
             self.assertIn('^GitHubDesktopPortable_', text)
-            self.assertIn('default: r12', text)
+            self.assertIn('default: r13', text)
         script = (ROOT/'scripts/validate_installer.ps1').read_text(encoding='utf-8')
         self.assertIn("$AppId -cne 'GitHubDesktopPortable'", script)
         self.assertIn('$provenance.folder -cne $AppId', script)
